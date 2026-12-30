@@ -1,0 +1,14 @@
+data/
+runs/
+.venv/
+__pycache__/
+slurm-*.out
+mnt/
+
+/.agent-shell/
+/.deps/
+!report/data/
+report/data/*
+!report/data/fraction-plan.csv
+!report/data/night-*-plan.csv
+!report/data/night-plan.csv

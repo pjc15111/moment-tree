@@ -1,0 +1,14 @@
+{
+  "44": {
+    "url": "https://raw.githubusercontent.com/KellerJordan/modded-nanogpt/master/records/track_3_optimization/results/20260609_soap_f1_auxb2_clean/H100_ff29b392-e7b7-453e-b9d5-a7dfe0605dd0.txt",
+    "sha256": "7797e03aad1277896ed9e9c518523fff3aa4f414a682c2d87ddfb427f26aafb6"
+  },
+  "45": {
+    "url": "https://raw.githubusercontent.com/KellerJordan/modded-nanogpt/master/records/track_3_optimization/results/20260611_tailema_2720_submission/8878c81f-5f73-461f-a41e-c0887e15c1ca.txt",
+    "sha256": "fff30706bbb0942c38dc72483c29f1f0d74702fef0ae04ed03bbbb0e71f74351"
+  },
+  "46": {
+    "url": "https://raw.githubusercontent.com/KellerJordan/modded-nanogpt/master/records/track_3_optimization/results/20260619_cwd_rowfloor_tailema/A40_seed0_5c87fa44-7ca7-4d54-971d-d952f9b15792.txt",
+    "sha256": "35d25d769c86c227a4cbdabb583d0a95f5a6a19b87e14d0bc944649353b47188"
+  }
+}
