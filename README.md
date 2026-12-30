@@ -85,14 +85,30 @@ The central test is whether adaptive refinement reaches a target held-out loss f
 
 ## HPC experiment branch
 
-The active CPU and GPU launchers transfer a Git bundle of the current branch
-to a new private release on Storrs. Commit the code you want to run first.
-Untracked files, the local dependency checkout and the virtual environment
-stay on the workstation. The fractional CPU launcher separately stages the
-prepared WikiText byte slice. Both launchers reuse existing HPC data caches.
+Run these commands on the workstation after committing the experiment.
+The first publishes the current branch to GitHub. The second stages a
+fresh private release on Storrs without submitting jobs.
 
-Slurmlord is pinned by commit in `requirements-hpc.txt`. Use Python 3.11+
-and a GitHub SSH key with read access for a fresh pip installation.
+```bash
+git push -u origin HEAD
+bash hpc_git.sh
+```
+
+Storrs uses its own SSH keys to clone the branch and pip-install Slurmlord
+from the revision in `requirements-hpc.txt`. The release checks that the
+branch tip matches the workstation commit before installing or submitting.
+It contains `checkout/`, `revision`, `branch` and `lord-deps/`. The Python
+module is loaded before installation. The job environment exposes the
+release-local dependency without changing the shared training environment.
+
+The operator commands `bash deploy_fraction_cpu.sh` and
+`bash deploy_night_gpu.sh --rank32` each perform their own staging before
+submitting jobs. Push the current branch first. Both reuse the existing
+HPC data caches. The CPU launcher also sends the generated WikiText byte
+slice separately. Slurmlord main provides replay and driver parallelism.
+CPU arrays and the GPU successor chain still handle scheduling.
+
+For a local installation, use Python 3.11+ with GitHub SSH access.
 
 ```bash
 python3 -m venv .venv
@@ -100,23 +116,7 @@ python3 -m venv .venv
 .venv/bin/slurmlord --help
 ```
 
-For offline builds, clone the dependency into `.deps/slurmlord` and make
-sure setuptools 64+ and wheel are installed in the build environment.
-The local clone only supplies the pinned Git object. Uncommitted edits
-there do not change a deployment.
-
-```bash
-git clone git@github.com:pjc15111/slurmlord.git .deps/slurmlord
-bash hpc_git.sh --check
-```
-
-Run `bash hpc_git.sh` from the workstation to transfer the committed branch
-and install the dependency without submitting jobs. The release contains
-`checkout/`, `revision`, `branch` and `lord-deps/`. From that release on
-Storrs, use `source smol-env.sh` followed by `"$py" -m lord --help`.
-The workstation builds the wheel and Storrs installs it offline.
-
-The existing operator commands `bash deploy_fraction_cpu.sh` and
-`bash deploy_night_gpu.sh --rank32` include that transfer and submit jobs.
-Slurmlord main provides replay and driver parallelism. This revision leaves
-CPU arrays and the GPU successor chain in charge of Slurm scheduling.
+For an optional offline transfer check, clone Slurmlord once into
+`.deps/slurmlord`. With setuptools 64+ and wheel installed, run
+`bash hpc_git.sh --check`. This tests the committed branch and pinned
+dependency in a temporary directory without contacting Storrs.
