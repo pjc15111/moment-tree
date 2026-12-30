@@ -7,7 +7,10 @@ from fraction_plan import RULES
 class FractionTests(unittest.TestCase):
     def test_grid(self):
         self.assertEqual(Counter(w for w,*_ in GRID),{w:512 for w in WORK})
-        self.assertTrue(all(len({seed for w,seed,*_ in GRID[i:i+512]})==8 for i in range(0,2048,512)))
+        for i in range(0,len(GRID),len(WORK)*len(RULES)):
+            group=GRID[i:i+len(WORK)*len(RULES)]
+            self.assertEqual(len({(seed,scale) for _,seed,scale,*_ in group}),1)
+            self.assertEqual({(w,r,v) for w,_,_,r,v in group},{(w,r,v) for w in WORK for r,v in RULES})
 
     def test_coefficients(self):
         for key,weights in FIT['weights'].items():

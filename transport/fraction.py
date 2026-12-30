@@ -189,4 +189,5 @@ def run(task,out,root,bytefile,*,stop=None):
 
 if __name__=='__main__':
     torch.set_num_threads(1)
-    run(int(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),Path('mini-bytes.pt'))
+    run(int(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),Path('mini-bytes.pt'),
+        stop=5 if sys.argv[4:]==['--smoke'] else None)

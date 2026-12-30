@@ -97,7 +97,7 @@ bash hpc_git.sh
 Storrs uses its own SSH keys to clone the branch and pip-install Slurmlord
 from the revision in `requirements-hpc.txt`. The release checks that the
 branch tip matches the workstation commit before installing or submitting.
-It contains `checkout/`, `revision`, `branch` and `lord-deps/`. The Python
+It contains `checkout/`, `revision`, `branch` and `lord-env/`. The Python
 module is loaded before installation. The job environment exposes the
 release-local dependency without changing the shared training environment.
 
@@ -105,15 +105,39 @@ The operator commands `bash deploy_fraction_cpu.sh` and
 `bash deploy_night_gpu.sh --rank32` each perform their own staging before
 submitting jobs. Push the current branch first. Both reuse the existing
 HPC data caches. The CPU launcher also sends the generated WikiText byte
-slice separately. Slurmlord main provides replay and driver parallelism.
-CPU arrays and the GPU successor chain still handle scheduling.
+slice separately. The CPU sweep launches one Slurmlord manager on
+lo-core. Up to 64 general workers each run 32 concurrent single-core trials
+with 128 GiB total memory and an 85-minute allocation. The pool allows 24
+pending workers. Work Queue packs the 2,048 tasks dynamically. Each task
+requests one core, 4 GiB RAM and 128 MB of disk. Training lasts
+55 minutes after initialization. The GPU successor chain is unchanged.
+
+For CPU deployment, use standard Linux x86-64 CPython 3.14 in .venv and
+a Slurmlord clone in .deps/slurmlord containing the pinned revision.
+The workstation builds and caches the verified CCTools wheel. The cluster
+uses python/3.14.6 for Work Queue and python/3.12.14 for training.
+
+```bash
+.venv/bin/python -m pip install wheel zstandard
+bash deploy_fraction_cpu.sh --wheel
+.venv/bin/python -m pip install --no-index .deps/workqueue-*/ndcctools_workqueue-*.whl
+.venv/bin/python transport/test_fraction_workqueue.py
+```
+
+Run `bash deploy_fraction_cpu.sh --check` locally for eight five-step trials
+and a restart check. Run `bash transport/test_fraction_stage.sh` for an
+offline launch stub and a failed-trial retry. On HPC, inspect the manager
+log in the release and per-trial .out and .jsonl files in the results directory.
+After confirming the previous manager and workers have stopped, the operator
+can rerun `bash -l fraction_submit.sh --resume` from the same release.
+Completed logs are skipped and incomplete attempts are renamed to .partial.
 
 For a local installation, use Python 3.11+ with GitHub SSH access.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-hpc.txt
-.venv/bin/slurmlord --help
+.venv/bin/python -m lord --help
 ```
 
 For an optional offline transfer check, clone Slurmlord once into

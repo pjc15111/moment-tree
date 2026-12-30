@@ -1,5 +1,5 @@
 #!/bin/bash
-# Human operator only. Re-running the same staged script skips recorded arrays.
+# Human operator only. Launch one manager per release.
 set -eo pipefail
 cd "$(dirname "$0")"
 source smol-env.sh
@@ -12,21 +12,20 @@ done
 for file in *.py; do "$py" -S -c 'import sys; compile(open(sys.argv[1]).read(),sys.argv[1],"exec")' "$file"; done
 "$py" -S fraction_plan.py > "$out/tasks.csv"
 [[ $(wc -l < "$out/tasks.csv") == 2049 ]]
-for offset in 0 512 1024 1536; do
-    guard="$out/submission-$offset"
-    if [[ -s "$guard/job" ]]; then
-        cat "$guard/job"
-        continue
-    fi
-    if ! mkdir "$guard"; then
-        echo "Unknown submission status at offset $offset. Check the queue before retrying." >&2
-        exit 1
-    fi
-    if ! job=$(sbatch --parsable --output="$out/%A_%a.out" fraction.sbatch "$PWD" "$offset"); then
-        echo "Submission failed at offset $offset. Check the queue and $guard before retrying." >&2
-        exit 1
-    fi
-    job=${job%%;*}
-    [[ $job =~ ^[0-9]+$ ]]
-    echo "CPU array $job, tasks $offset-$((offset+511)), release $run" | tee "$guard/job" | tee -a "$out/run.txt"
-done
+set +u
+module swap python/3.12.14 python/3.14.6
+set -u
+guard="$out/submission"
+if [[ ${1:-} == --resume ]]; then
+    [[ -d $guard ]]
+    mv -T "$guard" "$out/submission-$(date +%s)"
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+if ! mkdir "$guard"; then
+    echo "Existing launch attempt. Check $out/run.txt and the queue before restarting." >&2
+    exit 1
+fi
+"$PWD/lord-env/bin/python" -m lord launch fraction_lord.py fraction \
+    --venv "$PWD/lord-env" --python-module python/3.14.6 -- \
+    "$py" "$out" "$root/transport-data-v1" | tee -a "$out/run.txt"
