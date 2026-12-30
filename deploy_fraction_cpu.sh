@@ -2,16 +2,42 @@
 # Operator runs from the workstation. --check only exercises a local staged copy.
 set -euo pipefail
 cd "$(dirname "$0")"
-root=/scratch/joc02012/pjc15111/moment-tree/smol-v1
+case ${1:-} in
+    --check|--wheel) ;;
+    ""|--prepare-only)
+        [[ $# -le 1 ]] || exit 2
+        branch=$(git symbolic-ref --short HEAD)
+        rev=$(git rev-parse HEAD)
+        [[ $branch =~ ^[a-zA-Z0-9_./-]+$ ]]
+        git diff --quiet HEAD -- || { echo "Commit tracked changes first." >&2; exit 1; }
+        echo "[1/6] Connecting to hpc and fetching $branch at $rev"
+        # One SSH connection. All project code comes from the pushed Git commit.
+        exec ssh hpc "bash -s -- $branch $rev ${1:---launch}" <<'REMOTE'
+set -euo pipefail
+umask 077
+cd "$HOME"
+mkdir -p moment-tree/tmp
+cd moment-tree
+if [[ ! -d experiments.git ]]; then git init -q --bare experiments.git; fi
+git --git-dir=experiments.git fetch --progress --depth=1 git@github.com:pjc15111/moment-tree.git "refs/heads/$1"
+[[ $(git --git-dir=experiments.git rev-parse FETCH_HEAD) == "$2" ]] || {
+    echo "Remote branch differs from $2. Push the workstation commit first." >&2
+    exit 1
+}
+src=$(mktemp -d "$PWD/tmp/fraction-src-XXXXXXXX")
+git --git-dir=experiments.git archive "$2" | tar -x -C "$src"
+exec bash -l "$src/transport/fraction_setup.sh" "$2" "$3"
+REMOTE
+        ;;
+    *) echo "Usage: bash deploy_fraction_cpu.sh [--prepare-only|--check|--wheel]" >&2; exit 2 ;;
+esac
 stage=$(mktemp -d)
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python3 -S transport/fraction_plan.py | cmp - report/data/fraction-plan.csv
-python3 transport/fixed_bytes.py "$stage/mini-bytes.pt" 72 8 2000000
-files=(smol-env.sh cifar/credit_filter.py transport/{fraction_plan,fraction_lord,fraction,fixed_plan,fixed_nano_plan,fixed_nano,optim,net,batches,train,plan}.py \
-    nano/{pair_probe.py,pair_moves.py,leaders.py,leader_credit.py,leader_five.py,leader_tau.py,leader46.txt,leaders.json,LICENSE} \
-    transport/{fraction_fit.json,fraction_trial.sh,fraction_submit.sh})
+source transport/fraction_files.sh
 if [[ ${1:-} == --check ]]; then
     [[ -z ${SLURM_JOB_ID:-} ]] || exit 2
+    python3 transport/fixed_bytes.py "$stage/mini-bytes.pt" 72 8 2000000
     cp "${files[@]}" "$stage/"
     cache=$PWD/data/transport
     python=$PWD/.venv/bin/python
@@ -37,13 +63,3 @@ if [[ ! -s $wheel ]]; then
     mv "$stage/dist/${wheel##*/}" "$wheel"
 fi
 if [[ ${1:-} == --wheel ]]; then echo "$wheel"; exit 0; fi
-release=$(ssh hpc "umask 077 && mktemp -d $root/releases/smol-fraction-XXXXXXXX")
-run=${release##*/}
-[[ $release == "$root/releases/$run" && $run =~ ^smol-fraction-[a-zA-Z0-9]{8}$ ]]
-echo "Results on HPC in ~/moment-tree/results/$run"
-source hpc_git.sh
-rsync -rt "$wheel" "hpc:$release/"
-mt_git_release "$release" "${files[@]}"
-rsync -rt "$stage/mini-bytes.pt" "hpc:$release/"
-echo "On disconnect check run.txt before retrying on HPC with bash -l $release/fraction_submit.sh"
-ssh hpc "bash -l $release/fraction_submit.sh"

@@ -2,6 +2,9 @@
 umask 077
 root=/scratch/joc02012/pjc15111/moment-tree/smol-v1
 run=${PWD##*/}
+if [[ $run == smol-fraction-* && -L training-env ]]; then
+    root="$HOME/moment-tree"
+fi
 # Slurm may expose a physical GPFS path for the same scratch directory.
 if [[ $run != smol-* || ! . -ef "$root/releases/$run" ]]; then
     printf 'Invalid release directory %s (expected %s)\n' "$PWD" "$root/releases/$run" >&2
@@ -35,7 +38,13 @@ elif [[ :${LOADEDMODULES:-}: != *:python/3.12.14:* ]]; then
     exit 1
 fi
 py="$venv/bin/python"
-[[ -f $venv/.ready ]] || { echo "Missing existing PyTorch environment $venv" >&2; exit 1; }
+if [[ $run == smol-fraction-* && -L training-env ]]; then
+    py="$PWD/training-env/bin/python"
+    [[ -f $py ]] || { echo "Missing training interpreter $py" >&2; exit 1; }
+elif [[ ! -f $venv/.ready ]]; then
+    echo "Missing PyTorch readiness marker $venv/.ready" >&2
+    exit 1
+fi
 # Current Git releases include an isolated Slurmlord installation.
 if [[ -d "$PWD/lord-deps/lord" ]]; then
     export PYTHONPATH="$PWD/lord-deps"

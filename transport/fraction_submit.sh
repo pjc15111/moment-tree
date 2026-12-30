@@ -9,7 +9,7 @@ set -u
 for name in wmt0.bin valid.bin finewebedu_train_000001.bin finewebedu_val_000000.bin ogbg.npz; do
     [[ -s "$root/transport-data-v1/$name" ]] || { echo "Missing $name" >&2; exit 1; }
 done
-for file in *.py; do "$py" -S -c 'import sys; compile(open(sys.argv[1]).read(),sys.argv[1],"exec")' "$file"; done
+"$py" -S -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' *.py
 "$py" -S fraction_plan.py > "$out/tasks.csv"
 [[ $(wc -l < "$out/tasks.csv") == 2049 ]]
 set +u

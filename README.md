@@ -85,37 +85,35 @@ The central test is whether adaptive refinement reaches a target held-out loss f
 
 ## HPC experiment branch
 
-Run these commands on the workstation after committing the experiment.
-The first publishes the current branch to GitHub. The second stages a
-fresh private release on Storrs without submitting jobs.
+For the fractional CPU sweep, run these commands from the workstation.
 
 ```bash
 git push -u origin HEAD
-bash hpc_git.sh
+bash deploy_fraction_cpu.sh
 ```
 
-Storrs uses its own SSH keys to clone the branch and pip-install Slurmlord
-from the revision in `requirements-hpc.txt`. The release checks that the
-branch tip matches the workstation commit before installing or submitting.
-It contains `checkout/`, `revision`, `branch` and `lord-env/`. The Python
-module is loaded before installation. The job environment exposes the
-release-local dependency without changing the shared training environment.
+Use `bash deploy_fraction_cpu.sh --prepare-only` to stop before submission.
+The final line gives the command to run on HPC to launch that exact release.
+A deployment uses one SSH connection. Storrs fetches the pushed commit with
+its own keys and checks the branch tip before setup. Releases, environments,
+results and caches live under `~/moment-tree`. The first setup imports the
+five dataset files and the previous release's byte slice and Work Queue
+wheel from scratch, checking their hashes. It leaves the original files
+alone. Subsequent deployments reuse these inputs and Python environments.
 
-The operator commands `bash deploy_fraction_cpu.sh` and
-`bash deploy_night_gpu.sh --rank32` each perform their own staging before
-submitting jobs. Push the current branch first. Both reuse the existing
-HPC data caches. The CPU launcher also sends the generated WikiText byte
-slice separately. The CPU sweep launches one Slurmlord manager on
+Training checks torch 2.9.1 and NumPy metadata with Python 3.12.14. If
+neither training environment is usable, setup installs a separate CPU build.
+The manager uses Python 3.14.6 and the pinned Git dependency in
+`requirements-hpc.txt`. The CPU sweep launches one Slurmlord manager on
 lo-core. Up to 64 general workers each run 32 concurrent single-core trials
 with 128 GiB total memory and an 85-minute allocation. The pool allows 24
 pending workers. Work Queue packs the 2,048 tasks dynamically. Each task
 requests one core, 4 GiB RAM and 128 MB of disk. Training lasts
 55 minutes after initialization. The GPU successor chain is unchanged.
 
-For CPU deployment, use standard Linux x86-64 CPython 3.14 in .venv and
+For local Work Queue checks, use standard Linux x86-64 CPython 3.14 in .venv and
 a Slurmlord clone in .deps/slurmlord containing the pinned revision.
-The workstation builds and caches the verified CCTools wheel. The cluster
-uses python/3.14.6 for Work Queue and python/3.12.14 for training.
+The local wheel builder verifies the CCTools archive before repackaging it.
 
 ```bash
 .venv/bin/python -m pip install wheel zstandard
