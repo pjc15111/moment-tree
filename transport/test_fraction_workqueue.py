@@ -8,14 +8,38 @@ from threading import Lock
 import unittest
 from unittest.mock import Mock, patch
 
+from lord.memoization import Call
 from lord.submission.executor import Executor, SlurmProvider, slurm_executor
 from parsl.executors.workqueue import exec_parsl_function
 from parsl.serialize import deserialize
 
-from fraction_lord import POOL, trial
+from fraction_lord import POOL, trial, main
+from concurrent.futures import Future
+from lord import parallel, uconn
 
 
 class PayloadTest(unittest.TestCase):
+    def test_dispatch(self):
+        with parallel() as pool:
+            self.assertEqual(pool._max_workers, uconn.CPU_LIMIT)
+            self.assertEqual(uconn.CPU_LIMIT, 2304)
+        def completed(*args):
+            future = Future()
+            future.set_result(None)
+            return future
+        with tempfile.TemporaryDirectory() as tmp, patch("fraction_lord.trial") as check, patch("fraction_lord.parallel") as factory:
+            submit = factory.return_value.__enter__.return_value.submit
+            submit.side_effect = completed
+            check.side_effect = RuntimeError("worker startup failed")
+            with self.assertRaisesRegex(RuntimeError, "startup failed"):
+                main(sys.executable, tmp, tmp)
+            factory.assert_not_called()
+            check.side_effect = None
+            main(sys.executable, tmp, tmp)
+            factory.assert_called_once_with()
+            self.assertEqual(submit.call_count, 2048)
+            self.assertEqual(len({call.args[3] for call in submit.call_args_list}), 2048)
+
     def test_trial(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, SLURM_JOB_ID="stub"):
             root = Path(tmp)
@@ -39,7 +63,7 @@ class PayloadTest(unittest.TestCase):
                 "Path('0001.jsonl').write_text('{\"task\":1,\"event\":\"smoke\"}')\n")
             from contextlib import chdir
             with chdir(root):
-                driver.submit(trial, sys.executable, tmp, log, True)
+                driver.submit(Call(trial, (sys.executable, tmp, log, True)))
             task = worker.task_queue.get(timeout=5)
             self.assertEqual((task.cores, task.memory, task.disk, task.gpus), (1,4096,128,0))
             self.assertEqual(task.running_time_min, 4500)

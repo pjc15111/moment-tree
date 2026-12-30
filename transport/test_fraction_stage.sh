@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ -z ${SLURM_JOB_ID:-} ]]
-python=$PWD/../.venv/bin/python
+python=${LORD_PYTHON:-$PWD/../.venv/bin/python}
 tmp=$(mktemp -d)
 export root=$tmp out=$tmp/results py="$python" run=smol-fraction-TEST0001
 mkdir "$out" "$tmp/transport-data-v1"
@@ -33,7 +33,6 @@ grep -q 'fraction_lord.py' "$out/manager"
 from fraction_lord import POOL, REQUEST, trial
 from fraction_plan import GRID
 from lord.submission.executor import workers_needed
-assert POOL.executor == 'workqueue'
 assert len(GRID) == 2048 and trial.__lord_slurm__[2]['cores'] == 1
 assert workers_needed(POOL.capacity(), [REQUEST]*len(GRID)) == POOL.provider['max_blocks'] == 64
 

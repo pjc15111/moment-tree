@@ -1,1 +1,1 @@
-slurmlord @ git+ssh://git@github.com/pjc15111/slurmlord.git@2c0b0f58a461af2a305b5cb9009ea899d3db321f
+slurmlord @ git+ssh://git@github.com/pjc15111/slurmlord.git@8db292307f5403fd010a10b8d0ef3bbf4c0d8014

@@ -97,13 +97,12 @@ The final line gives the command to run on HPC to launch that exact release.
 A deployment uses one SSH connection. Storrs fetches the pushed commit with
 its own keys and checks the branch tip before setup. Releases, environments,
 results and caches live under `~/moment-tree`. The first setup imports the
-five dataset files and the previous release's byte slice and Work Queue
-wheel from scratch, checking their hashes. It leaves the original files
+five dataset files and the previous release's byte slice from scratch, checking their hashes. It leaves the original files
 alone. Subsequent deployments reuse these inputs and Python environments.
 
 Training checks torch 2.9.1 and NumPy metadata with Python 3.12.14. If
 neither training environment is usable, setup installs a separate CPU build.
-The manager uses Python 3.14.6 and the pinned Git dependency in
+The manager uses Python 3.12.14 and the pinned Git dependency in
 `requirements-hpc.txt`. The CPU sweep launches one Slurmlord manager on
 lo-core. Up to 64 general workers each run 32 concurrent single-core trials
 with 128 GiB total memory and an 85-minute allocation. The pool allows 24
@@ -111,16 +110,14 @@ pending workers. Work Queue packs the 2,048 tasks dynamically. Each task
 requests one core, 4 GiB RAM and 128 MB of disk. Training lasts
 55 minutes after initialization. The GPU successor chain is unchanged.
 
-For local Work Queue checks, use standard Linux x86-64 CPython 3.14 in .venv and
-a Slurmlord clone in .deps/slurmlord containing the pinned revision.
-The local wheel builder verifies the CCTools archive before repackaging it.
-
-```bash
-.venv/bin/python -m pip install wheel zstandard
-bash deploy_fraction_cpu.sh --wheel
-.venv/bin/python -m pip install --no-index .deps/workqueue-*/ndcctools_workqueue-*.whl
-.venv/bin/python transport/test_fraction_workqueue.py
-```
+The pinned Slurmlord pip package includes Work Queue. A first launch on
+noexec login storage uses one temporary lo-core CPU for the pip build.
+The prepare-only path stays on the login node. The manager first
+runs five fractional Nano updates on one worker. If that succeeds,
+`parallel()` dispatches one branch per unfinished trial using Slurmlord's
+default limit of 2,304 driver threads. Each trial calls the training
+interpreter directly. The manager and training environments use the same
+Python module. Each trial runs single-threaded.
 
 Run `bash deploy_fraction_cpu.sh --check` locally for eight five-step trials
 and a restart check. Run `bash transport/test_fraction_stage.sh` for an
@@ -130,7 +127,9 @@ After confirming the previous manager and workers have stopped, the operator
 can rerun `bash -l fraction_submit.sh --resume` from the same release.
 Completed logs are skipped and incomplete attempts are renamed to .partial.
 
-For a local installation, use Python 3.11+ with GitHub SSH access.
+For local checks, use a fresh Linux x86-64 CPython 3.11–3.15 environment
+with GitHub SSH access. Set LORD_PYTHON to its absolute interpreter path
+if it is outside .venv. The training smoke test also needs PyTorch and NumPy.
 
 ```bash
 python3 -m venv .venv
@@ -138,7 +137,5 @@ python3 -m venv .venv
 .venv/bin/python -m lord --help
 ```
 
-For an optional offline transfer check, clone Slurmlord once into
-`.deps/slurmlord`. With setuptools 64+ and wheel installed, run
-`bash hpc_git.sh --check`. This tests the committed branch and pinned
-dependency in a temporary directory without contacting Storrs.
+Run `bash hpc_git.sh --check` to verify the committed checkout and
+installed dependency revision offline.

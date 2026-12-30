@@ -14,7 +14,7 @@ sed -E "s|^legacy=.*|legacy=$tmp/legacy|; s/[a-f0-9]{64}/$digest/g" "$OLDPWD/tra
 sed -E "s/^[a-f0-9]{64}/$digest/" "$OLDPWD/transport/input.sha256" > transport/input.sha256
 while read -r hash name; do cp "$tmp/sample" "$tmp/legacy/transport-data-v1/$name"; done <transport/input.sha256
 mkdir -p "$tmp/legacy/releases/smol-fraction-TEST0001"
-for file in ndcctools_workqueue-7.17.8-cp314-cp314-linux_x86_64.whl mini-bytes.pt; do
+for file in mini-bytes.pt; do
     cp "$tmp/sample" "$tmp/legacy/releases/smol-fraction-TEST0001/$file"
 done
 function module() { true; }

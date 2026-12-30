@@ -17,7 +17,7 @@ flock -n 9 || { echo "Another fractional deployment is in progress." >&2; exit 1
 trap 'echo "Setup failed on line $LINENO after ${SECONDS}s." >&2' ERR
 source transport/fraction_files.sh
 echo "[2/6] Checking Python modules and cached training packages"
-module avail python/3.12.14 python/3.14.6 2>&1
+module avail python/3.12.14 2>&1
 module load python/3.12.14
 python3 -S transport/fraction_plan.py | cmp - report/data/fraction-plan.csv
 training_ready() {
@@ -40,12 +40,8 @@ elif training_ready "$shared"; then
 else
     echo "No compatible training environment found. Will prepare $cpu after input checks."
 fi
-module swap python/3.12.14 python/3.14.6
-python3 -c 'import sys; assert sys.version_info[:2] == (3,14)'
-module swap python/3.14.6 python/3.12.14
 echo "[3/6] Checking inputs and importing missing files from the previous deployment"
 data="$base/transport-data-v1"
-wheel=ndcctools_workqueue-7.17.8-cp314-cp314-linux_x86_64.whl
 # Only import legacy artifacts with the expected content. Never change scratch.
 cache_input() {
     local name=$1 digest=$2 src dest="$data/$1"
@@ -72,7 +68,6 @@ cache_input() {
     exit 1
 }
 cache_input mini-bytes.pt 2b12ad216cf061bc5033da4149e1aa7e6ad8e276ea1d2dc55e2c50b6f210abfd "$legacy"/releases/smol-fraction-*/mini-bytes.pt
-cache_input "$wheel" a3ecbb3e7d0009ba4c77032b21aea91db3dd228e32542ae5eded08dc97f850e8 "$legacy"/releases/smol-fraction-*/"$wheel"
 while read -r digest name; do
     case "$name" in wmt[123].bin) continue ;; esac
     cache_input "$name" "$digest" "$legacy/transport-data-v1/$name"
@@ -86,20 +81,26 @@ if ! training_ready "$train"; then
     training_ready "$cpu"
 fi
 echo "[5/6] Checking Slurmlord and Work Queue (+${SECONDS}s)"
-module swap python/3.12.14 python/3.14.6
 key=$(sha256sum requirements-hpc.txt | cut -c1-16)
-lord="$base/envs/fraction-py314-wq7178-$key"
+lord="$base/envs/fraction-py312-lord-$key"
 if [[ ! -f $lord/.ready || ! -f $lord/bin/work_queue_worker || ! -f $lord/bin/python ]]; then
     echo "Installing into $lord"
     python3 -m venv --symlinks "$lord"
-    "$lord/bin/python" -m pip install -r requirements-hpc.txt "$data/$wheel"
+    # The pip build loads native zstandard code in its temporary environment.
+    install=("$lord/bin/python" -m pip install -r "$PWD/requirements-hpc.txt")
+    if [[ $action == --launch ]] && findmnt -n -T "$TMPDIR" -o OPTIONS | grep -qw noexec; then
+        echo "Login storage is noexec. Running the one-time pip install on one lo-core CPU."
+        srun --partition=lo-core --time=00:15:00 --cpus-per-task=1 --mem=4G \
+            --job-name=mt-lord-install bash -l -c 'module load python/3.12.14 && exec "$@"' bash "${install[@]}"
+    else
+        "${install[@]}"
+    fi
     "$lord/bin/python" -m pip check
     "$lord/bin/python" -m lord --help >/dev/null
     touch "$lord/.ready"
 else
     echo "Reusing $lord"
 fi
-module unload python/3.14.6
 release=$(mktemp -d "$base/releases/smol-fraction-XXXXXXXX")
 cp "${files[@]}" "$release/"
 ln -s "$data/mini-bytes.pt" "$release/mini-bytes.pt"

@@ -12,9 +12,6 @@ done
 "$py" -S -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' *.py
 "$py" -S fraction_plan.py > "$out/tasks.csv"
 [[ $(wc -l < "$out/tasks.csv") == 2049 ]]
-set +u
-module swap python/3.12.14 python/3.14.6
-set -u
 guard="$out/submission"
 if [[ ${1:-} == --resume ]]; then
     [[ -d $guard ]]
@@ -27,5 +24,5 @@ if ! mkdir "$guard"; then
     exit 1
 fi
 "$PWD/lord-env/bin/python" -m lord launch fraction_lord.py fraction \
-    --venv "$PWD/lord-env" --python-module python/3.14.6 -- \
+    --venv "$PWD/lord-env" --python-module python/3.12.14 -- \
     "$py" "$out" "$root/transport-data-v1" | tee -a "$out/run.txt"

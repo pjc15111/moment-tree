@@ -6,14 +6,14 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import time
 from uuid import uuid4
 
-from lord import Pool, slurm, uconn
-from lord.daemon.driver import current
+from lord import Output, Pool, parallel, replay, slurm, uconn
 from fraction_plan import GRID
 
-POOL = Pool("fraction", executor="workqueue", partition=uconn.GENERAL,
+POOL = Pool("fraction", partition=uconn.GENERAL,
             cores_per_node=32, mem_per_node=128, pending=uconn.CPU_PENDING,
             max_blocks=64, walltime="01:25:00", max_task_minutes=75)
 REQUEST = dict(cores=1, memory=4096, disk=128, gpus=0)
@@ -28,8 +28,9 @@ def finished(log, smoke):
         return False
 
 
+@replay("fraction-v2")
 @slurm(pool=POOL, resources=REQUEST)
-def trial(python, data, log, smoke):
+def trial(python, data, log: Output, smoke):
     # Work Queue can redeliver an individual task after a worker disconnect.
     with log.with_suffix(".out").open("ab") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
@@ -42,11 +43,12 @@ def trial(python, data, log, smoke):
                    MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", NUMEXPR_NUM_THREADS="1",
                    PYTHONNOUSERSITE="1")
         env.pop("PYTHONPATH", None)
+        env.pop("VIRTUAL_ENV", None)
+        cmd = [python, "-u", "fraction.py", str(task), str(log.parent), str(data)]
         if smoke:
-            cmd = [python, "-u", "fraction.py", str(task), str(log.parent), str(data), "--smoke"]
+            cmd.append("--smoke")
         else:
             time.sleep((task * 37) % 60)
-            cmd = ["bash", "fraction_trial.sh", str(task)]
         subprocess.run(cmd, env=env, stdout=stream, stderr=subprocess.STDOUT,
                        check=True, timeout=72 * 60)
         if not finished(log, smoke):
@@ -54,31 +56,29 @@ def trial(python, data, log, smoke):
 
 
 def main(python, out, data, smoke=False):
-    # Asynchronous submission avoids 2,048 waiting driver threads. The per-trial
-    # terminal event is the restart record, independent of worker placement.
-    engine = current().engine
+    # Bound stack reservations for thousands of waiting driver threads.
+    threading.stack_size(512 * 1024)
     ids = (0, 1, 8, 9, 16, 17, 24, 25) if smoke else range(len(GRID))
     logs = [Path(out) / f"{i:04d}.jsonl" for i in ids]
     missing = [log for log in logs if not finished(log, smoke)]
     print(f"Trials to run: {len(missing)}", flush=True)
+    if not missing:
+        return
+    if not smoke:
+        probe = Path(out) / "preflight" / uuid4().hex
+        probe.mkdir(parents=True)
+        print(f"Checking five Nano updates on one worker. Logs in {probe}", flush=True)
+        trial(python, data, probe / "0001.jsonl", True)
+        print("Worker check passed. Dispatching trials.", flush=True)
     failed = []
-    width = 2 if smoke else len(GRID)
-    for start in range(0, len(missing), width):
-        calls = {}
-        for log in missing[start:start+width]:
-            if engine.draining:
-                engine.interrupted = True
-                break
-            calls[engine.executor.submit(trial, python, data, log, smoke)] = log.stem
+    with parallel() as pool:
+        calls = {pool.submit(trial, python, data, log, smoke): log.stem for log in missing}
         for call in as_completed(calls):
             try:
                 call.result()
             except Exception as exc:
                 print(f"{calls[call]} failed: {exc!r}", flush=True)
                 failed.append(calls[call])
-        if engine.draining:
-            engine.interrupted = True
-            break
     if failed:
         raise RuntimeError(f"Failed trials {failed}, see individual .out files")
 
