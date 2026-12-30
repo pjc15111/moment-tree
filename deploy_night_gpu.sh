@@ -15,8 +15,9 @@ run=${release##*/}
 [[ $release == "$root/releases/$run" && $run =~ ^smol-$mode-[a-zA-Z0-9]{8}$ ]]
 echo "Release $release"
 echo "Results in ~/moment-tree/results/$run on HPC"
-rsync -rt smol-env.sh transport/{night,night_plan,night_rank,batches,net,optim,train,plan}.py \
-    transport/{night_submit.sh,night.sbatch,input.sha256} "hpc:$release/"
+source hpc_git.sh
+mt_git_release "$release" smol-env.sh transport/{night,night_plan,night_rank,batches,net,optim,train,plan}.py \
+    transport/{night_submit.sh,night.sbatch,input.sha256}
 echo "Chain job name mt-${run#smol-}. Each running job submits the next."
 echo "After a disconnect check ~/moment-tree/results/$run/run.txt on HPC before retrying task 0 with bash -l $release/night_submit.sh"
 ssh hpc "bash -l $release/night_submit.sh"

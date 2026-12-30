@@ -82,3 +82,41 @@ Differentiable summaries provide a gradient path to their constituents. They do 
 
 The central test is whether adaptive refinement reaches a target held-out loss faster than dense evaluation after accounting for routing, summary maintenance, memory traffic and backpropagation. A reduction in the number of evaluated neurons alone would not establish that result.
 # moment-tree
+
+## HPC experiment branch
+
+The active CPU and GPU launchers transfer a Git bundle of the current branch
+to a new private release on Storrs. Commit the code you want to run first.
+Untracked files, the local dependency checkout and the virtual environment
+stay on the workstation. The fractional CPU launcher separately stages the
+prepared WikiText byte slice. Both launchers reuse existing HPC data caches.
+
+Slurmlord is pinned by commit in `requirements-hpc.txt`. Use Python 3.11+
+and a GitHub SSH key with read access for a fresh pip installation.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-hpc.txt
+.venv/bin/slurmlord --help
+```
+
+For offline builds, clone the dependency into `.deps/slurmlord` and make
+sure setuptools 64+ and wheel are installed in the build environment.
+The local clone only supplies the pinned Git object. Uncommitted edits
+there do not change a deployment.
+
+```bash
+git clone git@github.com:pjc15111/slurmlord.git .deps/slurmlord
+bash hpc_git.sh --check
+```
+
+Run `bash hpc_git.sh` from the workstation to transfer the committed branch
+and install the dependency without submitting jobs. The release contains
+`checkout/`, `revision`, `branch` and `lord-deps/`. From that release on
+Storrs, use `source smol-env.sh` followed by `"$py" -m lord --help`.
+The workstation builds the wheel and Storrs installs it offline.
+
+The existing operator commands `bash deploy_fraction_cpu.sh` and
+`bash deploy_night_gpu.sh --rank32` include that transfer and submit jobs.
+Slurmlord main provides replay and driver parallelism. This revision leaves
+CPU arrays and the GPU successor chain in charge of Slurm scheduling.

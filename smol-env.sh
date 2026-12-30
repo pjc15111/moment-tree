@@ -36,3 +36,7 @@ elif [[ :${LOADEDMODULES:-}: != *:python/3.12.14:* ]]; then
 fi
 py="$venv/bin/python"
 [[ -f $venv/.ready ]] || { echo "Missing existing PyTorch environment $venv" >&2; exit 1; }
+# Current Git releases include an isolated Slurmlord wheel installation.
+if [[ -d "$PWD/lord-deps/lord" ]]; then
+    export PYTHONPATH="$PWD/lord-deps"
+fi
